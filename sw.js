@@ -1,6 +1,6 @@
 // Service worker: cachea el shell para que la app abra sin conexión.
 // Cambia VERSION al publicar cambios para forzar la actualización.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'inventario-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.json', './html5-qrcode.min.js', './icon-192.png', './icon-512.png'];
 
@@ -21,7 +21,7 @@ self.addEventListener('fetch', e => {
   // Solo archivos propios; las llamadas a Apps Script (otro origen, POST) pasan directo
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })   // revalida: GitHub Pages cachea ~10 min
       .then(res => {
         const copia = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copia));
