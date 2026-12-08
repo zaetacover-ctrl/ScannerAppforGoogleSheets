@@ -173,13 +173,27 @@ async function api(fn, args) {
   throw new Error('Sin conexión con el servidor. Revisa la red y vuelve a intentar.');
 }
 function llamar(fn, args, ok) {
-  const fallo = e => { aviso(e.message, 'error'); enfocar(); };
+  const fallo = e => { bip(false); aviso(e.message, 'error'); enfocar(); };
   if (EN_GAS) google.script.run.withSuccessHandler(ok).withFailureHandler(fallo)[fn](...args);
   else api(fn, args).then(ok, fallo);
 }
 
 // ---- Cámara (html5-qrcode). Cada código cuenta una vez mientras siga a la vista. ----
 let camaraActiva = false, lector = null, ultimaLectura = { c: '', t: 0 };
+let audioCtx = null;
+function prepararAudio() {   // el navegador exige un toque del usuario antes de permitir audio
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (_) {}
+}
+function bip(ok) {
+  if (!audioCtx) return;
+  try {
+    const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = ok ? 'square' : 'sawtooth';
+    o.frequency.value = ok ? 1800 : 300;
+    g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + (ok ? 0.12 : 0.3));
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + (ok ? 0.13 : 0.31));
+  } catch (_) {}
+}
 function enfocar() { if (!camaraActiva) $('lectura').focus(); }   // en el teléfono evita abrir el teclado
 function cargarLibreria() {
   if (window.Html5Qrcode) return Promise.resolve();
@@ -188,6 +202,7 @@ function cargarLibreria() {
 }
 async function alternarCamara() {
   if (camaraActiva) return detenerCamara();
+  prepararAudio();
   try {
     await cargarLibreria();
     const F = Html5QrcodeSupportedFormats;
@@ -216,7 +231,7 @@ function alLeer(texto) {
   const sigueALaVista = texto === ultimaLectura.c && ahora - ultimaLectura.t < 1200;
   ultimaLectura = { c: texto, t: ahora };
   if (sigueALaVista || !$('nuevo').classList.contains('oculto')) return;
-  if (navigator.vibrate) navigator.vibrate(60);
+  bip(true); if (navigator.vibrate) navigator.vibrate(60);   // confirmación inmediata de detección
   $('lectura').value = texto; procesar();
 }
 
@@ -226,6 +241,7 @@ function procesar() {
   if (!lectura) return;
   llamar('buscar', [lectura], p => {
     if (!p) {
+      bip(false);
       if (modo === 'Salida') { aviso('El código ' + lectura + ' no está registrado. Regístralo primero con una entrada.', 'error'); return; }
       return abrirNuevo(lectura);
     }
