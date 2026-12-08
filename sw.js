@@ -1,6 +1,6 @@
 // Service worker: cachea el shell para que la app abra sin conexión.
 // Cambia VERSION al publicar cambios para forzar la actualización.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'inventario-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.json', './html5-qrcode.min.js', './icon-192.png', './icon-512.png'];
 
