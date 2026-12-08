@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1F3864">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .modos { display: flex; gap: 8px; margin-bottom: 12px; }
+  .modos button { flex: 1; padding: 14px; font-size: 18px; border: 2px solid #1F3864; background: #fff; border-radius: 8px; }
+  .modos button.activo.entrada { background: #38761D; border-color: #38761D; color: #fff; }
+  .modos button.activo.salida { background: #990000; border-color: #990000; color: #fff; }
+  label { display: block; font-size: 13px; color: #555; margin-top: 8px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #bbb; border-radius: 6px; }
+  #lectura { font-size: 22px; padding: 14px; border: 3px solid #1F3864; margin-top: 4px; }
+  .fila { display: flex; gap: 8px; } .fila > div { flex: 1; }
+  .caja { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px; border-bottom: 1px solid #eee; font-size: 15px; }
+  td input { width: 80px; padding: 6px; }
+  .btn { padding: 14px; font-size: 17px; border: 0; border-radius: 8px; background: #1F3864; color: #fff; width: 100%; margin-top: 10px; }
+  .btn.sec { background: #888; }
+  #aviso { margin-top: 10px; padding: 10px; border-radius: 6px; display: none; }
+  .ok { background: #D9EAD3; color: #274E13; } .error { background: #F4CCCC; color: #990000; }
+  .oculto { display: none; }
+  small { color: #666; }
+  #reader { width: 100%; margin-top: 8px; border-radius: 8px; overflow: hidden; }
+  #btnCam { margin-top: 8px; }
+  details#cfg { margin-top: 12px; font-size: 14px; } details#cfg summary { color: #555; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Escáner de inventario</h1>
+
+<div class="modos">
+  <button id="bEntrada" class="entrada" onclick="cambiarModo('Entrada')">Entrada</button>
+  <button id="bSalida" class="salida" onclick="cambiarModo('Salida')">Salida</button>
+</div>
+
+<div class="fila">
+  <div><label>Responsable</label><input id="responsable" placeholder="Tu nombre"></div>
+  <div><label>Nota (opcional)</label><input id="nota" placeholder="Proveedor, pedido..."></div>
+</div>
+
+<div id="opcEntrada">
+  <label>Cómo contar la cantidad</label>
+  <select id="modoCantidad">
+    <option value="escaneos">Cada escaneo suma 1</option>
+    <option value="manual">Escribo la cantidad recibida</option>
+  </select>
+</div>
+<div class="fila">
+  <div><label id="lblCant">Cantidad por escaneo</label><input id="cantidad" type="number" min="1" value="1"></div>
+</div>
+
+<label>Escanea o escribe el código y presiona Enter</label>
+<input id="lectura" autocomplete="off" autofocus placeholder="Código de barras / QR">
+<small>Con un lector USB o Bluetooth, deja el cursor en este campo y escanea.</small>
+<button id="btnCam" class="btn sec" onclick="alternarCamara()">📷 Usar cámara</button>
+<div id="reader" class="oculto"></div>
+<details id="cfg" class="oculto">
+  <summary>Conexión (solo en la app instalada)</summary>
+  <label>URL del Apps Script (termina en /exec)</label><input id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>Token</label><input id="cfgToken" type="password" autocomplete="off">
+</details>
+
+<div id="aviso"></div>
+
+<!-- Código no registrado -->
+<div id="nuevo" class="caja oculto">
+  <b>Código no registrado: <span id="nuevoCod"></span></b>
+  <label>Asignarlo a un producto que ya existe</label>
+  <select id="selExistente"></select>
+  <button class="btn" onclick="vincularExistente()">Asignar código</button>
+  <hr>
+  <b>O crear un producto nuevo</b>
+  <label>Nombre</label><input id="nNombre">
+  <div class="fila">
+    <div><label>Categoría</label><input id="nCategoria"></div>
+    <div><label>Unidad</label><input id="nUnidad" placeholder="Bolsa, caja..."></div>
+  </div>
+  <div class="fila">
+    <div><label>Stock mínimo</label><input id="nMinimo" type="number" min="0" value="0"></div>
+    <div><label>Costo unitario</label><input id="nCosto" type="number" min="0" step="0.01" value="0"></div>
+  </div>
+  <button class="btn" onclick="crearNuevo()">Crear producto</button>
+  <button class="btn sec" onclick="cerrarNuevo()">Cancelar</button>
+</div>
+
+<!-- Lista de entradas pendientes -->
+<div id="cajaEntrada" class="caja">
+  <b>Entradas por guardar</b>
+  <table><thead><tr><th>Producto</th><th>Cantidad</th><th></th></tr></thead><tbody id="tabla"></tbody></table>
+  <button class="btn" onclick="guardarEntradas()">Guardar entradas</button>
+</div>
+
+<!-- Salidas registradas en esta sesión -->
+<div id="cajaSalida" class="caja oculto">
+  <b>Salidas registradas</b> <small>(cada escaneo se guarda al momento)</small>
+  <table><thead><tr><th>Hora</th><th>Producto</th><th>Cant.</th><th>Quedan</th></tr></thead><tbody id="log"></tbody></table>
+</div>
+
+<script>
+let modo = 'Entrada';
+let pendientes = {};   // codigo -> {nombre, cantidad}
+let lecturaNueva = '';
+const $ = id => document.getElementById(id);
+
+$('responsable').value = localStorage.getItem('responsable') || '';
+$('responsable').addEventListener('change', e => localStorage.setItem('responsable', e.target.value));
+$('modoCantidad').addEventListener('change', actualizarEtiqueta);
+$('lectura').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); procesar(); } });
+
+function cambiarModo(m) {
+  modo = m;
+  $('bEntrada').classList.toggle('activo', m === 'Entrada');
+  $('bSalida').classList.toggle('activo', m === 'Salida');
+  $('opcEntrada').classList.toggle('oculto', m !== 'Entrada');
+  $('cajaEntrada').classList.toggle('oculto', m !== 'Entrada');
+  $('cajaSalida').classList.toggle('oculto', m !== 'Salida');
+  cerrarNuevo(); actualizarEtiqueta(); enfocar();
+}
+function actualizarEtiqueta() {
+  const manual = modo === 'Entrada' && $('modoCantidad').value === 'manual';
+  $('lblCant').textContent = manual ? 'Cantidad recibida (se usa en el próximo escaneo)' : 'Cantidad por escaneo';
+}
+function aviso(texto, tipo) {
+  const a = $('aviso'); a.textContent = texto; a.className = tipo; a.style.display = 'block';
+  if (tipo === 'error' && navigator.vibrate) navigator.vibrate(300);
+}
+function cantidadActual() {
+  const n = Number($('cantidad').value);
+  return n > 0 ? n : 1;
+}
+// ---- Conexión ----
+// Dentro de Apps Script usa google.script.run (igual que antes).
+// Hospedada como app instalada (PWA) usa fetch al /exec con token.
+const EN_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
+if (!EN_GAS) {
+  $('cfg').classList.remove('oculto');
+  $('cfgUrl').value = localStorage.getItem('inv_url') || '';
+  $('cfgToken').value = localStorage.getItem('inv_token') || '';
+  $('cfgUrl').addEventListener('change', e => localStorage.setItem('inv_url', e.target.value.trim()));
+  $('cfgToken').addEventListener('change', e => localStorage.setItem('inv_token', e.target.value.trim()));
+  if (!$('cfgUrl').value || !$('cfgToken').value) $('cfg').open = true;
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+function uid() { return crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function errorServidor(msg) { return Object.assign(new Error(msg), { servidor: true }); }
+
+async function api(fn, args) {
+  const url = localStorage.getItem('inv_url'), token = localStorage.getItem('inv_token');
+  if (!url || !token) throw errorServidor('Falta la URL o el token en "Conexión".');
+  const cuerpo = JSON.stringify({ token: token, fn: fn, args: args, reqId: uid() });   // mismo reqId en el reintento
+  for (let intento = 0; intento < 2; intento++) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch(url, { method: 'POST', redirect: 'follow', signal: ctl.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: cuerpo });   // text/plain evita el preflight CORS
+      let j;
+      try { j = await r.json(); } catch (_) { throw errorServidor('Respuesta inesperada. Revisa la URL y que el despliegue sea "Cualquier persona".'); }
+      if (!j.ok) throw errorServidor(j.error || 'Error del servidor.');
+      return j.data;
+    } catch (e) {
+      if (e.servidor) throw e;
+      if (intento === 0) await new Promise(res => setTimeout(res, 1500));
+    } finally { clearTimeout(t); }
+  }
+  throw new Error('Sin conexión con el servidor. Revisa la red y vuelve a intentar.');
+}
+function llamar(fn, args, ok) {
+  const fallo = e => { aviso(e.message, 'error'); enfocar(); };
+  if (EN_GAS) google.script.run.withSuccessHandler(ok).withFailureHandler(fallo)[fn](...args);
+  else api(fn, args).then(ok, fallo);
+}
+
+// ---- Cámara (html5-qrcode). Cada código cuenta una vez mientras siga a la vista. ----
+let camaraActiva = false, lector = null, ultimaLectura = { c: '', t: 0 };
+function enfocar() { if (!camaraActiva) $('lectura').focus(); }   // en el teléfono evita abrir el teclado
+function cargarLibreria() {
+  if (window.Html5Qrcode) return Promise.resolve();
+  const cargar = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+  return cargar('html5-qrcode.min.js').catch(() => cargar('https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.9/html5-qrcode.min.js'));
+}
+async function alternarCamara() {
+  if (camaraActiva) return detenerCamara();
+  try {
+    await cargarLibreria();
+    const F = Html5QrcodeSupportedFormats;
+    lector = lector || new Html5Qrcode('reader', {
+      formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE],
+      useBarCodeDetectorIfSupported: true, verbose: false });
+    $('reader').classList.remove('oculto');
+    await lector.start({ facingMode: 'environment' },
+      { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h, w) * 0.7) }) },
+      alLeer, () => {});
+    camaraActiva = true; $('btnCam').textContent = '⏹ Detener cámara';
+  } catch (e) {
+    $('reader').classList.add('oculto');
+    const bloqueada = /permission|denied|notallowed|policy/i.test(String(e && (e.name || e.message || e)));
+    aviso(bloqueada ? 'La cámara está bloqueada en esta vista. Usa la app instalada o el lector.'
+                    : 'No pude abrir la cámara: ' + (e && e.message || e), 'error');
+  }
+}
+async function detenerCamara() {
+  try { await lector.stop(); } catch (_) {}
+  camaraActiva = false; $('reader').classList.add('oculto'); $('btnCam').textContent = '📷 Usar cámara';
+  enfocar();
+}
+function alLeer(texto) {
+  const ahora = Date.now();
+  const sigueALaVista = texto === ultimaLectura.c && ahora - ultimaLectura.t < 1200;
+  ultimaLectura = { c: texto, t: ahora };
+  if (sigueALaVista || !$('nuevo').classList.contains('oculto')) return;
+  if (navigator.vibrate) navigator.vibrate(60);
+  $('lectura').value = texto; procesar();
+}
+
+function procesar() {
+  const lectura = $('lectura').value.trim();
+  $('lectura').value = '';
+  if (!lectura) return;
+  llamar('buscar', [lectura], p => {
+    if (!p) {
+      if (modo === 'Salida') { aviso('El código ' + lectura + ' no está registrado. Regístralo primero con una entrada.', 'error'); return; }
+      return abrirNuevo(lectura);
+    }
+    if (modo === 'Entrada') agregarEntrada(p); else registrarSalida(p);
+  });
+}
+
+function agregarEntrada(p) {
+  const cant = cantidadActual();
+  const actual = pendientes[p.codigo];
+  if ($('modoCantidad').value === 'escaneos') {
+    pendientes[p.codigo] = { nombre: p.nombre, cantidad: (actual ? actual.cantidad : 0) + cant };
+  } else {
+    pendientes[p.codigo] = { nombre: p.nombre, cantidad: (actual ? actual.cantidad : 0) + cant };
+    $('cantidad').value = 1;
+  }
+  pintarTabla();
+  aviso(p.nombre + ': ' + pendientes[p.codigo].cantidad + ' por guardar.', 'ok');
+  enfocar();
+}
+function pintarTabla() {
+  $('tabla').innerHTML = Object.keys(pendientes).map(c =>
+    '<tr><td>' + esc(pendientes[c].nombre) + ' <small>' + esc(c) + '</small></td>' +
+    '<td><input type="number" min="1" value="' + pendientes[c].cantidad + '" onchange="pendientes[\'' + c + '\'].cantidad=Number(this.value)"></td>' +
+    '<td><a href="#" onclick="delete pendientes[\'' + c + '\'];pintarTabla();return false;">Quitar</a></td></tr>').join('');
+}
+function guardarEntradas() {
+  const items = Object.keys(pendientes).map(c => ({ codigo: c, cantidad: pendientes[c].cantidad }));
+  if (!items.length) { aviso('No hay entradas por guardar.', 'error'); return; }
+  llamar('registrar', [items, 'Entrada', $('responsable').value, $('nota').value], r => {
+    const bajos = r.items.filter(i => i.bajo).map(i => pendientes[i.codigo] ? pendientes[i.codigo].nombre : i.codigo);
+    pendientes = {}; pintarTabla();
+    aviso('Guardadas ' + r.items.length + ' entradas el ' + r.fecha + ' a las ' + r.hora + '.' +
+          (bajos.length ? ' ⚠ Siguen bajo el mínimo: ' + bajos.join(', ') + '.' : ''), bajos.length ? 'error' : 'ok');
+    enfocar();
+  });
+}
+function registrarSalida(p) {
+  const cant = cantidadActual();
+  llamar('registrar', [[{ codigo: p.codigo, cantidad: cant }], 'Salida', $('responsable').value, $('nota').value], r => {
+    const it = r.items[0];
+    $('log').insertAdjacentHTML('afterbegin', '<tr><td>' + r.hora + '</td><td>' + esc(p.nombre) + '</td><td>' + it.cantidad + '</td><td>' + it.stock + '</td></tr>');
+    aviso('Salida guardada: ' + p.nombre + ' x' + it.cantidad + '. Quedan ' + it.stock + '.' + (it.bajo ? ' ⚠ Bajo el mínimo.' : ''), it.bajo ? 'error' : 'ok');
+    $('cantidad').value = 1; enfocar();
+  });
+}
+
+function abrirNuevo(lectura) {
+  lecturaNueva = lectura;
+  $('nuevoCod').textContent = lectura;
+  llamar('listaProductos', [], lista => {
+    $('selExistente').innerHTML = lista.filter(p => !p.barras)
+      .map(p => '<option value="' + esc(p.codigo) + '">' + esc(p.codigo + ' - ' + p.nombre) + '</option>').join('')
+      || '<option value="">(todos los productos ya tienen código)</option>';
+    $('nuevo').classList.remove('oculto');
+    aviso('Código nuevo. Asígnalo a un producto o crea uno.', 'error');
+  });
+}
+function cerrarNuevo() { $('nuevo').classList.add('oculto'); lecturaNueva = ''; }
+function vincularExistente() {
+  const codigo = $('selExistente').value;
+  if (!codigo) return;
+  llamar('vincular', [lecturaNueva, codigo], p => { cerrarNuevo(); agregarEntrada(p); });
+}
+function crearNuevo() {
+  const datos = { nombre: $('nNombre').value, categoria: $('nCategoria').value, unidad: $('nUnidad').value,
+                  minimo: $('nMinimo').value, costo: $('nCosto').value };
+  llamar('crearProducto', [lecturaNueva, datos], p => {
+    ['nNombre', 'nCategoria', 'nUnidad'].forEach(id => $(id).value = '');
+    cerrarNuevo(); agregarEntrada(p);
+  });
+}
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+cambiarModo('Entrada');
+</script>
+</body>
+</html>
