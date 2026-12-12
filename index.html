@@ -172,7 +172,7 @@
   </div>
 </div>
 
-<p style="text-align:center;margin:16px 0 4px"><small id="ver">v4 · clientes y costos</small></p>
+<p style="text-align:center;margin:16px 0 4px"><small id="ver">v4.1 · clientes y costos</small></p>
 
 <script>
 let modo = 'Entrada';
@@ -254,8 +254,13 @@ async function api(fn, args) {
     try {
       const r = await fetch(url, { method: 'POST', redirect: 'follow', signal: ctl.signal,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: cuerpo });   // text/plain evita el preflight CORS
+      const texto = await r.text();
       let j;
-      try { j = await r.json(); } catch (_) { throw errorServidor('Respuesta inesperada. Revisa la URL y que el despliegue sea "Cualquier persona".'); }
+      try { j = JSON.parse(texto); } catch (_) {
+        // Muestra lo que respondió Google para saber qué falló (página de error, permiso, etc.)
+        const resumen = texto.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+        throw errorServidor('Respuesta inesperada (' + fn + ', HTTP ' + r.status + '): ' + (resumen || '(vacía)'));
+      }
       if (!j.ok) throw errorServidor(j.error || 'Error del servidor.');
       return j.data;
     } catch (e) {
