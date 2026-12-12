@@ -11,9 +11,10 @@
   body { font-family: Arial, sans-serif; margin: 0; padding: 16px; max-width: 640px; color: #222; }
   h1 { font-size: 20px; margin: 0 0 12px; }
   .modos { display: flex; gap: 8px; margin-bottom: 12px; }
-  .modos button { flex: 1; padding: 14px; font-size: 18px; border: 2px solid #1F3864; background: #fff; border-radius: 8px; }
+  .modos button { flex: 1; padding: 14px 6px; font-size: 17px; border: 2px solid #1F3864; background: #fff; border-radius: 8px; }
   .modos button.activo.entrada { background: #38761D; border-color: #38761D; color: #fff; }
   .modos button.activo.salida { background: #990000; border-color: #990000; color: #fff; }
+  .modos button.activo.clientes { background: #1F3864; color: #fff; }
   label { display: block; font-size: 13px; color: #555; margin-top: 8px; }
   input, select { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #bbb; border-radius: 6px; }
   #lectura { font-size: 22px; padding: 14px; border: 3px solid #1F3864; margin-top: 4px; }
@@ -22,8 +23,10 @@
   table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   th, td { text-align: left; padding: 6px; border-bottom: 1px solid #eee; font-size: 15px; }
   td input { width: 80px; padding: 6px; }
+  td input.cambiado { border-color: #B45F06; background: #FCE5CD; }
   .btn { padding: 14px; font-size: 17px; border: 0; border-radius: 8px; background: #1F3864; color: #fff; width: 100%; margin-top: 10px; }
   .btn.sec { background: #888; }
+  .btn.chico { width: auto; padding: 8px 12px; font-size: 14px; margin-top: 6px; }
   #aviso { margin-top: 10px; padding: 10px; border-radius: 6px; display: none; }
   .ok { background: #D9EAD3; color: #274E13; } .error { background: #F4CCCC; color: #990000; }
   .oculto { display: none; }
@@ -31,6 +34,12 @@
   #reader { width: 100%; margin-top: 8px; border-radius: 8px; overflow: hidden; }
   #btnCam { margin-top: 8px; }
   details#cfg { margin-top: 12px; font-size: 14px; } details#cfg summary { color: #555; cursor: pointer; }
+  #cajaCliente { border: 2px dashed #990000; }
+  #cajaCliente.con { border-style: solid; background: #FFF5F5; }
+  .nivel { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 13px; font-weight: bold; }
+  .n-Inicial { background: #EEE; } .n-Bronce { background: #E6B8AF; } .n-Plata { background: #D9D9D9; } .n-Oro { background: #FFE599; }
+  #listaCli tr { cursor: pointer; } #listaCli tr:hover { background: #F3F6FB; }
+  #fichaQR { display: block; margin: 8px auto; width: 200px; height: 200px; }
 </style>
 </head>
 <body>
@@ -39,25 +48,43 @@
 <div class="modos">
   <button id="bEntrada" class="entrada" onclick="cambiarModo('Entrada')">Entrada</button>
   <button id="bSalida" class="salida" onclick="cambiarModo('Salida')">Salida</button>
+  <button id="bClientes" class="clientes" onclick="cambiarModo('Clientes')">Clientes</button>
 </div>
 
-<div class="fila">
-  <div><label>Responsable</label><input id="responsable" placeholder="Tu nombre"></div>
-  <div><label>Nota (opcional)</label><input id="nota" placeholder="Proveedor, pedido..."></div>
+<div id="opcMov">
+  <div class="fila">
+    <div><label>Responsable</label><input id="responsable" placeholder="Tu nombre"></div>
+    <div><label>Nota (opcional)</label><input id="nota" placeholder="Pedido, ajuste..."></div>
+  </div>
 </div>
 
 <div id="opcEntrada">
+  <label>Proveedor (opcional)</label><input id="proveedor" placeholder="Morningstar...">
   <label>Cómo contar la cantidad</label>
   <select id="modoCantidad">
     <option value="escaneos">Cada escaneo suma 1</option>
     <option value="manual">Escribo la cantidad recibida</option>
   </select>
 </div>
-<div class="fila">
+<div class="fila" id="filaCant">
   <div><label id="lblCant">Cantidad por escaneo</label><input id="cantidad" type="number" min="1" value="1"></div>
 </div>
 
-<label>Escanea o escribe el código y presiona Enter</label>
+<!-- Cliente de la venta (solo en Salida) -->
+<div id="cajaCliente" class="caja oculto">
+  <div id="cliNinguno">
+    <b>Cliente:</b> ninguno <small>(escanea su QR o búscalo; es opcional)</small>
+    <input id="cliBuscar" list="cliOpciones" placeholder="Nombre o código del cliente" autocomplete="off">
+    <datalist id="cliOpciones"></datalist>
+  </div>
+  <div id="cliElegido" class="oculto">
+    <b>Cliente:</b> <span id="cliNombre"></span> <small id="cliCodigo"></small> <span id="cliNivel" class="nivel"></span>
+    <br><small>Las salidas que escanees se guardan a nombre de este cliente.</small>
+    <br><button class="btn chico sec" onclick="quitarCliente()">Terminar venta / quitar cliente</button>
+  </div>
+</div>
+
+<label id="lblLectura">Escanea o escribe el código y presiona Enter</label>
 <input id="lectura" autocomplete="off" autofocus placeholder="Código de barras / QR">
 <small>Con un lector USB o Bluetooth, deja el cursor en este campo y escanea.</small>
 <button id="btnCam" class="btn sec" onclick="alternarCamara()">📷 Usar cámara</button>
@@ -85,7 +112,10 @@
   </div>
   <div class="fila">
     <div><label>Stock mínimo</label><input id="nMinimo" type="number" min="0" value="0"></div>
-    <div><label>Costo unitario</label><input id="nCosto" type="number" min="0" step="0.01" value="0"></div>
+    <div><label>Costo unitario (obligatorio)</label><input id="nCosto" type="number" min="0" step="0.01" placeholder="Lo que te cuesta"></div>
+  </div>
+  <div class="fila">
+    <div><label>Precio de venta (opcional)</label><input id="nPrecio" type="number" min="0" step="0.01" placeholder="Puedes llenarlo después"></div>
   </div>
   <button class="btn" onclick="crearNuevo()">Crear producto</button>
   <button class="btn sec" onclick="cerrarNuevo()">Cancelar</button>
@@ -94,37 +124,98 @@
 <!-- Lista de entradas pendientes -->
 <div id="cajaEntrada" class="caja">
   <b>Entradas por guardar</b>
-  <table><thead><tr><th>Producto</th><th>Cantidad</th><th></th></tr></thead><tbody id="tabla"></tbody></table>
-  <button class="btn" onclick="guardarEntradas()">Guardar entradas</button>
+  <small>El costo unitario aparece con el último registrado. Cámbialo si el precio subió o bajó.</small>
+  <table><thead><tr><th>Producto</th><th>Cantidad</th><th>Costo unit. ($)</th><th></th></tr></thead><tbody id="tabla"></tbody></table>
+  <button id="btnGuardar" class="btn" onclick="guardarEntradas()">Guardar entradas</button>
 </div>
 
 <!-- Salidas registradas en esta sesión -->
 <div id="cajaSalida" class="caja oculto">
   <b>Salidas registradas</b> <small>(cada escaneo se guarda al momento)</small>
-  <table><thead><tr><th>Hora</th><th>Producto</th><th>Cant.</th><th>Quedan</th></tr></thead><tbody id="log"></tbody></table>
+  <table><thead><tr><th>Hora</th><th>Producto</th><th>Cant.</th><th>Quedan</th><th>Cliente</th></tr></thead><tbody id="log"></tbody></table>
 </div>
 
-<p style="text-align:center;margin:16px 0 4px"><small id="ver">v3 · sonido de confirmación</small></p>
+<!-- Sección Clientes -->
+<div id="cajaClientes" class="oculto">
+  <div id="ficha" class="caja oculto">
+    <b id="fNombre"></b> <small id="fCodigo"></small> <span id="fNivel" class="nivel"></span>
+    <table>
+      <tr><td>Teléfono</td><td id="fTel"></td></tr>
+      <tr><td>Ubicación</td><td id="fUbi"></td></tr>
+      <tr><td>Compras (visitas)</td><td id="fCompras"></td></tr>
+      <tr><td>Piezas compradas</td><td id="fPiezas"></td></tr>
+      <tr><td>Monto acumulado</td><td id="fMonto"></td></tr>
+      <tr><td>Última compra</td><td id="fUltima"></td></tr>
+    </table>
+    <img id="fichaQR" alt="QR del cliente">
+    <small>Este QR contiene su código. Puedes hacerle captura y mandárselo.</small>
+    <button class="btn chico" onclick="venderA()">Registrar una venta a este cliente</button>
+    <button class="btn chico sec" onclick="$('ficha').classList.add('oculto')">Cerrar</button>
+  </div>
+
+  <div class="caja">
+    <b>Buscar cliente</b>
+    <input id="filtroCli" placeholder="Nombre o código" autocomplete="off" oninput="pintarClientes()">
+    <table><thead><tr><th>Código</th><th>Nombre</th><th>Nivel</th><th>Monto</th></tr></thead><tbody id="listaCli"></tbody></table>
+    <button class="btn chico sec" onclick="cargarClientes(true)">Actualizar lista</button>
+  </div>
+
+  <div class="caja">
+    <b>Nuevo cliente</b>
+    <label>Nombre</label><input id="cNombre">
+    <div class="fila">
+      <div><label>Teléfono</label><input id="cTel" type="tel"></div>
+      <div><label>Ubicación</label><input id="cUbi" placeholder="Veracruz, Soledad..."></div>
+    </div>
+    <button id="btnCrearCli" class="btn" onclick="altaCliente()">Dar de alta</button>
+    <small>El código se asigna solo (00016, 00017...).</small>
+  </div>
+</div>
+
+<p style="text-align:center;margin:16px 0 4px"><small id="ver">v4 · clientes y costos</small></p>
 
 <script>
 let modo = 'Entrada';
-let pendientes = {};   // codigo -> {nombre, cantidad}
+let pendientes = {};   // codigo -> {nombre, cantidad, costo, costoAnterior}
 let lecturaNueva = '';
+let guardando = false;           // evita guardar la misma lista dos veces
+let clienteActual = null;        // cliente de la venta en curso (Salida)
+let clientes = [];               // lista para buscar
+const nuevoLote = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2, 10));
 const $ = id => document.getElementById(id);
+const dinero = n => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 $('responsable').value = localStorage.getItem('responsable') || '';
 $('responsable').addEventListener('change', e => localStorage.setItem('responsable', e.target.value));
+$('proveedor').value = localStorage.getItem('proveedor') || '';
+$('proveedor').addEventListener('change', e => localStorage.setItem('proveedor', e.target.value));
 $('modoCantidad').addEventListener('change', actualizarEtiqueta);
 $('lectura').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); procesar(); } });
+$('cliBuscar').addEventListener('change', elegirDeLista);
+$('cliBuscar').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); elegirDeLista(); } });
 
 function cambiarModo(m) {
+  if (m !== modo && Object.keys(pendientes).length) {
+    aviso('Tienes entradas sin guardar. Guárdalas o quítalas antes de cambiar a ' + m + '.', 'error');
+    return;
+  }
+  if (m !== modo && guardando) { aviso('Espera a que termine de guardar.', 'error'); return; }
   modo = m;
   $('bEntrada').classList.toggle('activo', m === 'Entrada');
   $('bSalida').classList.toggle('activo', m === 'Salida');
+  $('bClientes').classList.toggle('activo', m === 'Clientes');
+  $('opcMov').classList.toggle('oculto', m === 'Clientes');
+  $('filaCant').classList.toggle('oculto', m === 'Clientes');
   $('opcEntrada').classList.toggle('oculto', m !== 'Entrada');
   $('cajaEntrada').classList.toggle('oculto', m !== 'Entrada');
   $('cajaSalida').classList.toggle('oculto', m !== 'Salida');
-  cerrarNuevo(); actualizarEtiqueta(); enfocar();
+  $('cajaCliente').classList.toggle('oculto', m !== 'Salida');
+  $('cajaClientes').classList.toggle('oculto', m !== 'Clientes');
+  $('lblLectura').textContent = m === 'Clientes' ? 'Escanea el QR de un cliente para ver su ficha'
+                                                 : 'Escanea o escribe el código y presiona Enter';
+  cerrarNuevo();
+  if (m !== 'Entrada') cargarClientes(false);
+  actualizarEtiqueta(); enfocar();
 }
 function actualizarEtiqueta() {
   const manual = modo === 'Entrada' && $('modoCantidad').value === 'manual';
@@ -139,7 +230,7 @@ function cantidadActual() {
   return n > 0 ? n : 1;
 }
 // ---- Conexión ----
-// Dentro de Apps Script usa google.script.run (igual que antes).
+// Dentro de Apps Script usa google.script.run.
 // Hospedada como app instalada (PWA) usa fetch al /exec con token.
 const EN_GAS = typeof google !== 'undefined' && !!(google.script && google.script.run);
 if (!EN_GAS) {
@@ -174,8 +265,8 @@ async function api(fn, args) {
   }
   throw new Error('Sin conexión con el servidor. Revisa la red y vuelve a intentar.');
 }
-function llamar(fn, args, ok) {
-  const fallo = e => { bip(false); aviso(e.message, 'error'); enfocar(); };
+function llamar(fn, args, ok, alFallar) {
+  const fallo = e => { bip(false); aviso(e.message, 'error'); if (alFallar) alFallar(e); enfocar(); };
   if (EN_GAS) google.script.run.withSuccessHandler(ok).withFailureHandler(fallo)[fn](...args);
   else api(fn, args).then(ok, fallo);
 }
@@ -241,25 +332,30 @@ function procesar() {
   const lectura = $('lectura').value.trim();
   $('lectura').value = '';
   if (!lectura) return;
+  // El modo, la cantidad y el cliente se fijan en el momento del escaneo. Si la respuesta
+  // llega después de cambiar de modo, el escaneo se trata con el modo original.
+  const modoEscaneo = modo, cant = cantidadActual(), cliente = clienteActual;
   llamar('buscar', [lectura], p => {
+    if (p && p.cliente) return alEscanearCliente(p.cliente, modoEscaneo);
+    if (modoEscaneo === 'Clientes') { bip(false); aviso(lectura + ' no es el código de ningún cliente.', 'error'); return; }
     if (!p) {
       bip(false);
-      if (modo === 'Salida') { aviso('El código ' + lectura + ' no está registrado. Regístralo primero con una entrada.', 'error'); return; }
+      if (modoEscaneo === 'Salida') { aviso('El código ' + lectura + ' no está registrado. Regístralo primero con una entrada.', 'error'); return; }
       return abrirNuevo(lectura);
     }
-    if (modo === 'Entrada') agregarEntrada(p); else registrarSalida(p);
+    if (modoEscaneo === 'Entrada') agregarEntrada(p, cant); else registrarSalida(p, cant, cliente);
   });
 }
 
-function agregarEntrada(p) {
-  const cant = cantidadActual();
+// ---- Entradas ----
+function agregarEntrada(p, cant) {
+  cant = cant || cantidadActual();
   const actual = pendientes[p.codigo];
-  if ($('modoCantidad').value === 'escaneos') {
-    pendientes[p.codigo] = { nombre: p.nombre, cantidad: (actual ? actual.cantidad : 0) + cant };
-  } else {
-    pendientes[p.codigo] = { nombre: p.nombre, cantidad: (actual ? actual.cantidad : 0) + cant };
-    $('cantidad').value = 1;
-  }
+  const costoPrevio = Number(p.costo) || 0;
+  pendientes[p.codigo] = { nombre: p.nombre, cantidad: (actual ? actual.cantidad : 0) + cant,
+                           costo: actual ? actual.costo : costoPrevio,
+                           costoAnterior: actual ? actual.costoAnterior : costoPrevio };
+  if ($('modoCantidad').value === 'manual') $('cantidad').value = 1;
   pintarTabla();
   aviso(p.nombre + ': ' + pendientes[p.codigo].cantidad + ' por guardar.', 'ok');
   enfocar();
@@ -268,29 +364,131 @@ function pintarTabla() {
   $('tabla').innerHTML = Object.keys(pendientes).map(c =>
     '<tr><td>' + esc(pendientes[c].nombre) + ' <small>' + esc(c) + '</small></td>' +
     '<td><input type="number" min="1" value="' + pendientes[c].cantidad + '" onchange="pendientes[\'' + c + '\'].cantidad=Number(this.value)"></td>' +
+    '<td><input type="number" min="0" step="0.01" value="' + pendientes[c].costo + '"' +
+      (Number(pendientes[c].costo) !== pendientes[c].costoAnterior ? ' class="cambiado"' : '') +
+      ' onchange="cambiarCosto(\'' + c + '\', this)"></td>' +
     '<td><a href="#" onclick="delete pendientes[\'' + c + '\'];pintarTabla();return false;">Quitar</a></td></tr>').join('');
 }
+function cambiarCosto(c, input) {
+  const p = pendientes[c]; if (!p) return;
+  p.costo = input.value === '' ? p.costoAnterior : Number(input.value);
+  if (input.value === '') input.value = p.costo;
+  input.classList.toggle('cambiado', Number(p.costo) !== p.costoAnterior);
+  if (Number(p.costo) !== p.costoAnterior) aviso(p.nombre + ': costo nuevo $' + p.costo + ' (antes $' + p.costoAnterior + '). Se guardará en el historial.', 'ok');
+}
 function guardarEntradas() {
-  const items = Object.keys(pendientes).map(c => ({ codigo: c, cantidad: pendientes[c].cantidad }));
+  if (guardando) return;
+  const items = Object.keys(pendientes).map(c => ({ codigo: c, cantidad: pendientes[c].cantidad, precio: pendientes[c].costo }));
   if (!items.length) { aviso('No hay entradas por guardar.', 'error'); return; }
-  llamar('registrar', [items, 'Entrada', $('responsable').value, $('nota').value], r => {
-    const bajos = r.items.filter(i => i.bajo).map(i => pendientes[i.codigo] ? pendientes[i.codigo].nombre : i.codigo);
-    pendientes = {}; pintarTabla();
+  guardando = true;
+  const boton = $('btnGuardar');
+  boton.disabled = true; boton.textContent = 'Guardando ' + items.length + ' productos...';
+  const fin = () => { guardando = false; boton.disabled = false; boton.textContent = 'Guardar entradas'; enfocar(); };
+  llamar('registrar', [items, 'Entrada', $('responsable').value, $('nota').value, nuevoLote(), $('proveedor').value], r => {
+    // Quita solo lo que se guardó; lo escaneado mientras guardaba sigue en la lista.
+    const nombres = {};
+    items.forEach(i => {
+      const p = pendientes[i.codigo];
+      if (!p) return;
+      nombres[i.codigo] = p.nombre;
+      p.cantidad -= i.cantidad;
+      if (p.cantidad <= 0) delete pendientes[i.codigo];
+    });
+    pintarTabla(); fin();
+    const bajos = r.items.filter(i => i.bajo).map(i => nombres[i.codigo] || i.codigo);
     aviso('Guardadas ' + r.items.length + ' entradas el ' + r.fecha + ' a las ' + r.hora + '.' +
           (bajos.length ? ' ⚠ Siguen bajo el mínimo: ' + bajos.join(', ') + '.' : ''), bajos.length ? 'error' : 'ok');
-    enfocar();
-  });
+  }, () => { fin(); aviso('No se guardó nada; la lista sigue aquí. Vuelve a intentar.', 'error'); });
 }
-function registrarSalida(p) {
-  const cant = cantidadActual();
-  llamar('registrar', [[{ codigo: p.codigo, cantidad: cant }], 'Salida', $('responsable').value, $('nota').value], r => {
+
+// ---- Salidas ----
+function registrarSalida(p, cant, cliente) {
+  cant = cant || cantidadActual();
+  const cod = cliente ? cliente.codigo : '';
+  llamar('registrar', [[{ codigo: p.codigo, cantidad: cant }], 'Salida', $('responsable').value, $('nota').value, nuevoLote(), cod], r => {
     const it = r.items[0];
-    $('log').insertAdjacentHTML('afterbegin', '<tr><td>' + r.hora + '</td><td>' + esc(p.nombre) + '</td><td>' + it.cantidad + '</td><td>' + it.stock + '</td></tr>');
-    aviso('Salida guardada: ' + p.nombre + ' x' + it.cantidad + '. Quedan ' + it.stock + '.' + (it.bajo ? ' ⚠ Bajo el mínimo.' : ''), it.bajo ? 'error' : 'ok');
+    $('log').insertAdjacentHTML('afterbegin', '<tr><td>' + r.hora + '</td><td>' + esc(p.nombre) + '</td><td>' + it.cantidad +
+      '</td><td>' + it.stock + '</td><td>' + esc(cliente ? cliente.nombre : '—') + '</td></tr>');
+    aviso('Salida guardada: ' + p.nombre + ' x' + it.cantidad + (cliente ? ' para ' + cliente.nombre : '') +
+          '. Quedan ' + it.stock + '.' + (it.bajo ? ' ⚠ Bajo el mínimo.' : ''), it.bajo ? 'error' : 'ok');
     $('cantidad').value = 1; enfocar();
   });
 }
+function alEscanearCliente(c, modoEscaneo) {
+  if (modoEscaneo === 'Entrada') { bip(false); aviso('Ese es el QR de ' + c.nombre + '. Para registrar su compra, cambia a Salida.', 'error'); return; }
+  if (modoEscaneo === 'Clientes') { mostrarFicha(c); return; }
+  ponerCliente(c);
+}
+function ponerCliente(c) {
+  clienteActual = c;
+  $('cliNombre').textContent = c.nombre;
+  $('cliCodigo').textContent = c.codigo;
+  $('cliNivel').textContent = c.nivel; $('cliNivel').className = 'nivel n-' + c.nivel;
+  $('cliNinguno').classList.add('oculto'); $('cliElegido').classList.remove('oculto');
+  $('cajaCliente').classList.add('con');
+  aviso('Venta para ' + c.nombre + ' (' + c.nivel + '). Escanea los productos.', 'ok');
+  enfocar();
+}
+function quitarCliente() {
+  clienteActual = null; $('cliBuscar').value = '';
+  $('cliNinguno').classList.remove('oculto'); $('cliElegido').classList.add('oculto');
+  $('cajaCliente').classList.remove('con');
+  enfocar();
+}
+function elegirDeLista() {
+  const t = $('cliBuscar').value.trim().toLowerCase();
+  if (!t) return;
+  const c = clientes.find(x => (x.codigo + ' - ' + x.nombre).toLowerCase() === t || x.codigo === t || x.nombre.toLowerCase() === t);
+  if (c) ponerCliente(c);
+}
 
+// ---- Clientes ----
+let clientesCargados = false;
+function cargarClientes(forzar) {
+  if (clientesCargados && !forzar) { pintarClientes(); return; }
+  llamar('listaClientes', [], lista => {
+    clientes = lista || []; clientesCargados = true;
+    $('cliOpciones').innerHTML = clientes.map(c => '<option value="' + esc(c.codigo + ' - ' + c.nombre) + '">').join('');
+    pintarClientes();
+  });
+}
+function pintarClientes() {
+  const f = $('filtroCli').value.trim().toLowerCase();
+  const lista = clientes.filter(c => !f || c.nombre.toLowerCase().includes(f) || c.codigo.includes(f));
+  $('listaCli').innerHTML = lista.map(c =>
+    '<tr onclick="mostrarFicha(clientes.find(x => x.codigo === \'' + esc(c.codigo) + '\'))"><td>' + esc(c.codigo) + '</td><td>' + esc(c.nombre) +
+    '</td><td><span class="nivel n-' + esc(c.nivel) + '">' + esc(c.nivel) + '</span></td><td>' + dinero(c.monto) + '</td></tr>').join('')
+    || '<tr><td colspan="4"><small>Sin resultados.</small></td></tr>';
+}
+let fichaActual = null;
+function mostrarFicha(c) {
+  if (!c) return;
+  fichaActual = c;
+  $('fNombre').textContent = c.nombre; $('fCodigo').textContent = c.codigo;
+  $('fNivel').textContent = c.nivel; $('fNivel').className = 'nivel n-' + c.nivel;
+  $('fTel').textContent = c.telefono || '—'; $('fUbi').textContent = c.ubicacion || '—';
+  $('fCompras').textContent = c.compras; $('fPiezas').textContent = c.piezas;
+  $('fMonto').textContent = dinero(c.monto); $('fUltima').textContent = c.ultima || '—';
+  $('fichaQR').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=' + encodeURIComponent(c.codigo);
+  $('ficha').classList.remove('oculto');
+  $('ficha').scrollIntoView({ behavior: 'smooth' });
+}
+function venderA() { const c = fichaActual; cambiarModo('Salida'); if (c) ponerCliente(c); }
+function altaCliente() {
+  const boton = $('btnCrearCli');
+  if (boton.disabled) return;
+  const datos = { nombre: $('cNombre').value, telefono: $('cTel').value, ubicacion: $('cUbi').value };
+  if (!datos.nombre.trim()) { aviso('Escribe el nombre del cliente.', 'error'); return; }
+  boton.disabled = true;
+  llamar('crearCliente', [datos], c => {
+    boton.disabled = false;
+    ['cNombre', 'cTel', 'cUbi'].forEach(id => $(id).value = '');
+    aviso('Cliente dado de alta: ' + c.nombre + ' con el código ' + c.codigo + '.', 'ok');
+    clientes.push(c); cargarClientes(true); mostrarFicha(c);
+  }, () => { boton.disabled = false; });
+}
+
+// ---- Productos nuevos ----
 function abrirNuevo(lectura) {
   lecturaNueva = lectura;
   $('nuevoCod').textContent = lectura;
@@ -309,10 +507,11 @@ function vincularExistente() {
   llamar('vincular', [lecturaNueva, codigo], p => { cerrarNuevo(); agregarEntrada(p); });
 }
 function crearNuevo() {
+  if (!(Number($('nCosto').value) > 0)) { aviso('Escribe el costo unitario del producto nuevo.', 'error'); $('nCosto').focus(); return; }
   const datos = { nombre: $('nNombre').value, categoria: $('nCategoria').value, unidad: $('nUnidad').value,
-                  minimo: $('nMinimo').value, costo: $('nCosto').value };
+                  minimo: $('nMinimo').value, costo: $('nCosto').value, precio: $('nPrecio').value };
   llamar('crearProducto', [lecturaNueva, datos], p => {
-    ['nNombre', 'nCategoria', 'nUnidad'].forEach(id => $(id).value = '');
+    ['nNombre', 'nCategoria', 'nUnidad', 'nCosto', 'nPrecio'].forEach(id => $(id).value = '');
     cerrarNuevo(); agregarEntrada(p);
   });
 }
