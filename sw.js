@@ -1,6 +1,6 @@
 // Service worker: cachea el shell para que la app abra sin conexión.
 // Cambia VERSION al publicar cambios para forzar la actualización.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'inventario-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.json', './html5-qrcode.min.js', './icon-192.png', './icon-512.png'];
 
@@ -30,3 +30,4 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );
 });
+
